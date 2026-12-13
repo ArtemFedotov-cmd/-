@@ -147,8 +147,8 @@ def break_before(paragraph, doc):
         br.set(qn("w:type"), "page")
         r._r.append(br)
         paragraph._p.addprevious(brk._p)
-    # на всякий случай дублируем стандартным свойством
-    paragraph.paragraph_format.page_break_before = True
+    # НЕ дублируем pageBreakBefore: вместе с <w:br> он даёт в Word
+    # ДВА разрыва подряд → пустая страница.
 
 
 # ─────────────────────────── документ ───────────────────────────
@@ -190,27 +190,27 @@ def build():
 
     para(doc, "Реферат по литературе", size=16, bold=True,
          align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0,
-         before=PT_PER_CM * 3.6, after=2)
+         before=PT_PER_CM * 3.0, after=2)
     para(doc, "(шифр и наименование специальности)", size=12,
          align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0, after=0)
 
     para(doc, "Тема:", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT,
-         spacing=1.0, before=PT_PER_CM * 3.2, after=4)
+         spacing=1.0, before=PT_PER_CM * 2.8, after=4)
     para(doc, C.TITLE, size=14, bold=True,
          align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0, after=0)
 
     # блок «Выполнил / Проверил» — справа
     right = Cm(7.6)
-    rows = (("Выполнил:", PT_PER_CM * 6.2),
+    rows = (("Выполнил:", PT_PER_CM * 5.6),
             ("студент гр. ______________________", 0),
-            ("Проверил преподаватель", PT_PER_CM * 0.9),
+            ("Проверил преподаватель", PT_PER_CM * 0.6),
             (C.TEACHER, 0))
     for txt, gap in rows:
         para(doc, txt, size=14, align=WD_ALIGN_PARAGRAPH.LEFT, left=right,
              spacing=1.0, before=gap, after=0)
 
     para(doc, "Нижний Новгород", size=14, align=WD_ALIGN_PARAGRAPH.CENTER,
-         spacing=1.0, before=PT_PER_CM * 2.7, after=0)
+         spacing=1.0, before=PT_PER_CM * 2.2, after=0)
     para(doc, "2025", size=14, align=WD_ALIGN_PARAGRAPH.CENTER,
          spacing=1.0, after=0)
 

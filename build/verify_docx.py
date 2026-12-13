@@ -56,11 +56,11 @@ def next_content(par):
     return None
 
 
-def layout(path, verbose=True):
+def layout(path, verbose=True, bh_override=None):
     doc = Document(path)
     sec = doc.sections[-1]
     cw = sec.page_width.pt - sec.left_margin.pt - sec.right_margin.pt
-    bh = sec.page_height.pt - sec.top_margin.pt - sec.bottom_margin.pt
+    bh = bh_override or (sec.page_height.pt - sec.top_margin.pt - sec.bottom_margin.pt)
 
     pages = [{"items": [], "h": 0.0}]
     tables = doc.tables
@@ -70,7 +70,8 @@ def layout(path, verbose=True):
         if child.tag == qn("w:tbl"):
             t = tables[ti]
             ti += 1
-            h = 0.0
+            # Word разрывает таблицу ПО СТРОКАМ (между строками), поэтому
+            # считаем построчно, а не переносим таблицу целиком.
             for row in t.rows:
                 best = 1
                 for cell in row.cells:
@@ -79,11 +80,11 @@ def layout(path, verbose=True):
                              for r in p.runs if r.font.size]
                     sz = sizes[0] if sizes else 11
                     best = max(best, wrap_lines(cell.text, sz, w - 11, 0))
-                h += best * sz * 1.15 + 4
-            if pages[-1]["h"] + h > bh:
-                pages.append({"items": [], "h": 0.0})
-            pages[-1]["h"] += h
-            pages[-1]["items"].append("<ТАБЛИЦА>")
+                rh = best * sz * 1.15 + 4
+                if pages[-1]["h"] + rh > bh and pages[-1]["h"] > 0:
+                    pages.append({"items": [], "h": 0.0})
+                pages[-1]["h"] += rh
+                pages[-1]["items"].append("<ТАБЛИЦА>")
             continue
 
         if child.tag != qn("w:p"):
@@ -91,6 +92,10 @@ def layout(path, verbose=True):
 
         par = Paragraph(child, doc)
         h, n, lh = block_height(par, cw)
+        _sz = ([r.font.size.pt for r in par.runs if r.font.size] or [14])[0]
+        _af = par.paragraph_format.space_after
+        _bf = par.paragraph_format.space_before
+        before_after = (_bf.pt if _bf else 0) + (_af.pt if _af else 0)
         pbb = par.paragraph_format.page_break_before
         # разрыв в конце ЭТОГО абзаца → разрыв ПОСЛЕ него
         br_after = any(br.get(qn("w:type")) == "page" for br in child.iter(qn("w:br")))
@@ -110,18 +115,27 @@ def layout(path, verbose=True):
         if pbb and pages[-1]["h"] > 0:
             pages.append({"items": [], "h": 0.0})
 
+        # ── Word разрывает абзац ПО СТРОКАМ ───────────────────────────
+        # (widow/orphan: минимум 2 строки снизу и 2 сверху)
         if pages[-1]["h"] + h > bh and pages[-1]["h"] > 0:
-            pages.append({"items": [], "h": 0.0})
-
-        # widow/orphan: не оставляем одну строку абзаца на странице
-        remaining = bh - pages[-1]["h"]
-        if n >= 2 and remaining < 2 * lh and pages[-1]["items"]:
-            pages.append({"items": [], "h": 0.0})
-        # висячий подзаголовок: не оставляем заголовок последним на странице
-        elif (par.paragraph_format.keep_with_next and par.text.strip()
-              and pages[-1]["items"]
-              and (bh - (pages[-1]["h"] + h)) < lh * 1.2):
-            pages.append({"items": [], "h": 0.0})
+            remaining = bh - pages[-1]["h"]
+            fits = int((remaining - before_after) // lh) if lh else 0
+            can_split = (n >= 4 and fits >= 2 and (n - fits) >= 2
+                         and not par.paragraph_format.keep_with_next)
+            if can_split:
+                pages[-1]["h"] += before_after + fits * lh
+                pages[-1]["items"].append(par.text[:58] + "…")
+                pages.append({"items": [], "h": 0.0})
+                _a = par.paragraph_format.space_after
+                h = (n - fits) * lh + (_a.pt if _a else 0)
+            else:
+                pages.append({"items": [], "h": 0.0})
+                # висячий подзаголовок: заголовок не остаётся последним на странице
+                if (par.paragraph_format.keep_with_next and par.text.strip()
+                        and (bh - h) < lh * 1.2):
+                    pages[-1]["h"] += h
+                    pages[-1]["items"].append(par.text[:58])
+                    continue
 
         pages[-1]["h"] += h
         pages[-1]["items"].append(par.text[:58] if par.text.strip() else "·")
