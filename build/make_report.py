@@ -115,6 +115,42 @@ def hrule(paragraph, size=8, color="000000"):
     pPr.append(pbdr)
 
 
+
+def break_before(paragraph, doc):
+    """Явный разрыв страницы перед абзацем — без лишнего абзаца-держателя.
+
+    Дописываем <w:br w:type="page"/> в конец предыдущего абзаца: это самый
+    совместимый способ (Google Docs, WPS, Word, LibreOffice понимают его
+    одинаково), и он не создаёт пустых строк. Если предыдущего абзаца нет
+    (заголовок сразу после sectPr), добавляем отдельный минимальный абзац.
+    """
+    prev = paragraph._p.getprevious()
+    if prev is not None and prev.tag == qn("w:p"):
+        # последний run предыдущего абзаца (или создаём run)
+        runs = prev.findall(qn("w:r"))
+        if runs:
+            run = runs[-1]
+        else:
+            run = OxmlElement("w:r")
+            prev.append(run)
+        br = OxmlElement("w:br")
+        br.set(qn("w:type"), "page")
+        run.append(br)
+    else:
+        brk = doc.add_paragraph()
+        brk.paragraph_format.space_before = Pt(0)
+        brk.paragraph_format.space_after = Pt(0)
+        brk.paragraph_format.line_spacing = 1.0
+        r = brk.add_run()
+        r.font.size = Pt(1)
+        br = OxmlElement("w:br")
+        br.set(qn("w:type"), "page")
+        r._r.append(br)
+        paragraph._p.addprevious(brk._p)
+    # на всякий случай дублируем стандартным свойством
+    paragraph.paragraph_format.page_break_before = True
+
+
 # ─────────────────────────── документ ───────────────────────────
 def build():
     doc = Document()
@@ -212,7 +248,7 @@ def build():
             if first_heading:
                 first_heading = False          # секция 2 уже начата с новой страницы
             else:
-                h.paragraph_format.page_break_before = True
+                break_before(h, doc)
 
         elif kind == "h2":
             para(doc, value, size=14, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT,

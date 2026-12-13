@@ -92,6 +92,8 @@ def layout(path, verbose=True):
         par = Paragraph(child, doc)
         h, n, lh = block_height(par, cw)
         pbb = par.paragraph_format.page_break_before
+        # разрыв в конце ЭТОГО абзаца → разрыв ПОСЛЕ него
+        br_after = any(br.get(qn("w:type")) == "page" for br in child.iter(qn("w:br")))
 
         # keep_with_next: заголовок не должен отрываться от первой строки
         # следующего абзаца — добавляем только одну строку, как делает Word
@@ -115,12 +117,17 @@ def layout(path, verbose=True):
         remaining = bh - pages[-1]["h"]
         if n >= 2 and remaining < 2 * lh and pages[-1]["items"]:
             pages.append({"items": [], "h": 0.0})
+        # висячий подзаголовок: не оставляем заголовок последним на странице
+        elif (par.paragraph_format.keep_with_next and par.text.strip()
+              and pages[-1]["items"]
+              and (bh - (pages[-1]["h"] + h)) < lh * 1.2):
+            pages.append({"items": [], "h": 0.0})
 
         pages[-1]["h"] += h
         pages[-1]["items"].append(par.text[:58] if par.text.strip() else "·")
 
         # sectPr внутри абзаца = конец секции ПОСЛЕ этого абзаца
-        if ends_section:
+        if ends_section or br_after:
             pages.append({"items": [], "h": 0.0})
 
     if verbose:
