@@ -26,6 +26,7 @@ OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 FONT = "Times New Roman"
 INDENT = Cm(1.25)
 LINE = 1.5
+PT_PER_CM = 28.3465  # 1 см в пунктах
 
 
 # ─────────────────────────── вспомогательные ───────────────────────────
@@ -141,52 +142,57 @@ def build():
     s1.header_distance, s1.footer_distance = Cm(1.27), Cm(1.27)
     s1.different_first_page_header_footer = False
 
-    # ── ТИТУЛЬНЫЙ ЛИСТ ──
+    # ── ТИТУЛЬНЫЙ ЛИСТ ────────────────────────────────────────────────
+    # Никаких абзацев-«распорок»: нужные просветы задаются полями абзаца,
+    # поэтому на листе нет пустых строк, которые «гуляют» при печати.
     t = para(doc, C.UNIVERSITY_1, size=12, align=WD_ALIGN_PARAGRAPH.CENTER,
              spacing=1.0, after=0)
-    t2 = para(doc, C.UNIVERSITY_2, size=12, align=WD_ALIGN_PARAGRAPH.CENTER,
-              spacing=1.0, after=6)
-    ul = para(doc, "", size=12, spacing=1.0, after=0)
+    para(doc, C.UNIVERSITY_2, size=12, align=WD_ALIGN_PARAGRAPH.CENTER,
+         spacing=1.0, after=8)
+    ul = para(doc, "", size=10, spacing=1.0, after=0)
     hrule(ul)
 
-    for _ in range(3):
-        para(doc, "", size=14, align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0)
-
     para(doc, "Реферат по литературе", size=16, bold=True,
-         align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0, after=2)
+         align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0,
+         before=PT_PER_CM * 3.6, after=2)
     para(doc, "(шифр и наименование специальности)", size=12,
          align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0, after=0)
 
-    for _ in range(3):
-        para(doc, "", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0)
-
     para(doc, "Тема:", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT,
-         spacing=1.0, after=4)
-    para(doc, "Критики о романе И. С. Тургенева «Отцы и дети»", size=14, bold=True,
+         spacing=1.0, before=PT_PER_CM * 3.2, after=4)
+    para(doc, C.TITLE, size=14, bold=True,
          align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0, after=0)
 
-    for _ in range(6):
-        para(doc, "", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0)
-
     # блок «Выполнил / Проверил» — справа
-    right = Cm(8.0)
-    for txt, bold in (("Выполнил:", False),
-                      ("студент гр. ______________________", False),
-                      ("", False),
-                      ("Проверил преподаватель", False),
-                      (C.TEACHER, False)):
-        para(doc, txt, size=14, bold=bold, align=WD_ALIGN_PARAGRAPH.LEFT,
-             left=right, spacing=1.0, after=0)
-
-    for _ in range(9):
-        para(doc, "", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0)
+    right = Cm(7.6)
+    rows = (("Выполнил:", PT_PER_CM * 6.2),
+            ("студент гр. ______________________", 0),
+            ("Проверил преподаватель", PT_PER_CM * 0.9),
+            (C.TEACHER, 0))
+    for txt, gap in rows:
+        para(doc, txt, size=14, align=WD_ALIGN_PARAGRAPH.LEFT, left=right,
+             spacing=1.0, before=gap, after=0)
 
     para(doc, "Нижний Новгород", size=14, align=WD_ALIGN_PARAGRAPH.CENTER,
+         spacing=1.0, before=PT_PER_CM * 2.7, after=0)
+    para(doc, "2025", size=14, align=WD_ALIGN_PARAGRAPH.CENTER,
          spacing=1.0, after=0)
-    para(doc, "2025", size=14, align=WD_ALIGN_PARAGRAPH.CENTER, spacing=1.0, after=0)
 
     # ── секция 2: сам реферат (сквозная нумерация с 2) ──
     s2 = doc.add_section(WD_SECTION.NEW_PAGE)
+    # add_section дописывает пустой абзац-держатель sectPr; он оказывается
+    # последним на титуле и уводит «2025» на новую страницу. Удаляем его:
+    # sectPr переносим в абзац «2025».
+    _body = doc.element.body
+    _paras = [el for el in _body.iterchildren() if el.tag == qn("w:p")]
+    if len(_paras) >= 2:
+        _holder, _prev = _paras[-1], _paras[-2]
+        _holder_ppr = _holder.find(qn("w:pPr"))
+        _prev_ppr = _prev.find(qn("w:pPr"))
+        if (_holder_ppr is not None and _holder.find(qn("w:r")) is None
+                and _holder_ppr.find(qn("w:sectPr")) is not None):
+            _prev_ppr.append(_holder_ppr.find(qn("w:sectPr")))
+            _body.remove(_holder)
     s2.page_width, s2.page_height = Cm(21), Cm(29.7)
     s2.top_margin, s2.bottom_margin = Cm(2), Cm(2)
     s2.left_margin, s2.right_margin = Cm(3), Cm(1)
@@ -202,15 +208,15 @@ def build():
         if kind == "h1":
             # каждый крупный раздел — с новой страницы
             h = para(doc, value, size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER,
-                     first_line=None, before=0, after=10, keep_with_next=True)
+                     first_line=None, before=0, after=8, keep_with_next=True)
             if first_heading:
-                first_heading = False          # секция уже начата с новой страницы
+                first_heading = False          # секция 2 уже начата с новой страницы
             else:
                 h.paragraph_format.page_break_before = True
 
         elif kind == "h2":
             para(doc, value, size=14, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT,
-                 first_line=None, before=12, after=6, keep_with_next=True)
+                 first_line=None, before=10, after=4, keep_with_next=True)
 
         elif kind == "p":
             para(doc, value, size=14, align=WD_ALIGN_PARAGRAPH.JUSTIFY,
@@ -225,8 +231,9 @@ def build():
                  left=Cm(1.0), right=Cm(1.0), before=0, after=6)
 
         elif kind == "li":
-            para(doc, "– " + value, size=14, align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-                 first_line=INDENT, after=0)
+            par = para(doc, "– " + value, size=14, align=WD_ALIGN_PARAGRAPH.JUSTIFY,
+                       first_line=Cm(-0.6), left=Cm(1.25), after=0)
+            par.paragraph_format.line_spacing = 1.5
 
         elif kind == "num":
             m = re.match(r"^(\d+)\.\s*(.*)$", value)
@@ -236,8 +243,8 @@ def build():
         elif kind == "table":
             # по ГОСТ 7.32 подпись таблицы — над таблицей
             para(doc, "Таблица 1 — Отклики на роман «Отцы и дети» (1862–1869)",
-                 size=12, align=WD_ALIGN_PARAGRAPH.LEFT, first_line=None,
-                 before=10, after=4, spacing=1.0, keep_with_next=True)
+                 size=11, align=WD_ALIGN_PARAGRAPH.LEFT, first_line=None,
+                 before=8, after=3, spacing=1.0, keep_with_next=True)
             add_table(doc, value)
 
     doc.save(OUT)
@@ -258,19 +265,18 @@ def add_table(doc, rows):
             cell.width = widths[c_i]
             cell.text = ""
             p = cell.paragraphs[0]
-            p.paragraph_format.space_before = Pt(1)
-            p.paragraph_format.space_after = Pt(1)
+            p.paragraph_format.space_before = Pt(0.5)
+            p.paragraph_format.space_after = Pt(0.5)
             p.paragraph_format.line_spacing = 1.0
             p.alignment = WD_ALIGN_PARAGRAPH.LEFT
             run = p.add_run(cell_text)
-            set_run(run, size=11, bold=(r_i == 0))
+            set_run(run, size=10, bold=(r_i == 0))
     # шапка повторяется при переносе
     tr = table.rows[0]._tr
     trPr = tr.get_or_add_trPr()
     tblHeader = OxmlElement("w:tblHeader")
     tblHeader.set(qn("w:val"), "true")
     trPr.append(tblHeader)
-    para(doc, "", size=6, spacing=1.0, after=8)
 
 
 if __name__ == "__main__":
